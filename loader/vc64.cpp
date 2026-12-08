@@ -12,12 +12,14 @@ typedef struct IPCIOVector {
     /* 0x4 */ u32 length;
 } IPCIOVector;
 
+typedef void (*flush_cache_t) (void *buffer, size_t size);
 typedef bool (*xlHeapTake_t) (void** ppHeap, s32 nByteCount);
 typedef bool (*xlHeapFree_t) (void** ppHeap);
 typedef int (*IOS_Ioctlv_t) (int fd, int type, int inCount, int outCount, IPCIOVector* vectors);
 
 struct loaderFunctionsEx {
     loaderFunctions base;
+    flush_cache_t __flush_cache;
     xlHeapTake_t xlHeapTake;
     xlHeapFree_t xlHeapFree;
     int *__esFd;
@@ -83,6 +85,7 @@ const loaderFunctionsEx functions = {
     (sprintf_t) 0x8015B1D0,
     allocAdapter,
     freeAdapter},
+    (flush_cache_t) 0x80004304,
     (xlHeapTake_t) 0x80081104,
     (xlHeapFree_t) 0x80081378,
     (int*) 0x8025CE48,
@@ -105,6 +108,7 @@ bool loadIntoVC64(bool ret) {
     // one-instruction patch to always load from the other address, for
     // simplicity
     *sFuncs->OSFatal_patch_addr = 0x80633110;  // lwz r3, 0x3110(r3)  (originally "lwz r3, 0x38(r3)")
+    sFuncs->__flush_cache(sFuncs->OSFatal_patch_addr, 4);
 
     sFuncs->base.OSReport("<< KAMEK - LOADER \trelease build: " __DATE__ " " __TIME__ " (" STRINGIFY(__CWCC__) "_" STRINGIFY(__CWBUILD__) ") >>\n");
 
