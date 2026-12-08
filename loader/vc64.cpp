@@ -30,6 +30,7 @@ static const loaderFunctionsEx *sFuncs;
 void *allocAdapter(u32 size, bool isForCode, const loaderFunctions *funcs) {
     const loaderFunctionsEx *funcsEx = (const loaderFunctionsEx *)funcs;
     void *buffer;
+    // "| 0x30000000" is a request for 0x20 alignment
     funcsEx->xlHeapTake(&buffer, size | 0x30000000);
     return buffer;
 }
@@ -86,7 +87,7 @@ const loaderFunctionsEx functions = {
     (xlHeapFree_t) 0x80081378,
     (int*) 0x8025CE48,
     (IOS_Ioctlv_t) 0x800B9658,
-    (u32*) 0x8008E2AC,
+    (u32*) 0x8008E2A8,
 };
 
 
@@ -97,9 +98,13 @@ bool loadIntoVC64(bool ret) {
     // display an error message if needed. It tries to set ___OSArenaHi
     // to the FST start address, which is initialized by the DVD system,
     // which WADs don't use -- so it ends up dereferencing a null
-    // pointer and crashing. ___OSArenaHi's original value is fine, so
-    // we just nop out the code that tries to change it
-    *sFuncs->OSFatal_patch_addr = 0x60000000;
+    // pointer and crashing. Later versions of the SDK (I checked New
+    // Super Mario Bros. Wii) add a null check here, and use the value
+    // at 80003110 as a fallback. Since the FST start addr is guaranteed
+    // to always be null in our case here, we can just do a
+    // one-instruction patch to always load from the other address, for
+    // simplicity
+    *sFuncs->OSFatal_patch_addr = 0x80633110;  // lwz r3, 0x3110(r3)  (originally "lwz r3, 0x38(r3)")
 
     sFuncs->base.OSReport("<< KAMEK - LOADER \trelease build: " __DATE__ " " __TIME__ " (" STRINGIFY(__CWCC__) "_" STRINGIFY(__CWBUILD__) ") >>\n");
 
