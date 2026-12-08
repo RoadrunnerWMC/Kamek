@@ -237,6 +237,95 @@ void loadKamekBinary(const loaderFunctions *funcs, const void *binary, u32 binar
 }
 
 
+#ifdef WAD_CONTENT
+
+void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum)
+{
+    funcs->OSReport("{Kamek by Treeki}\nLoading Kamek binary '%d'...\n", contentNum);
+
+    int fd = funcs->ESP_OpenContentFile(contentNum);
+    if (fd < 0) {
+        char err[512];
+        funcs->sprintf(err, "FATAL ERROR: Failed to open WAD content %d", contentNum);
+        kamekError(funcs, err);
+    }
+
+    u32 length = funcs->ESP_SeekContentFile(fd, 0, 2);
+    funcs->ESP_SeekContentFile(fd, 0, 0);
+
+    funcs->OSReport("WAD content located: size=%d\n", length);
+
+    u32 roundedLength = ALIGN_32(length);
+    void *buffer = funcs->kamekAlloc(roundedLength, false, funcs);
+    if (!buffer)
+        kamekError(funcs, "FATAL ERROR: Out of file memory");
+
+    funcs->ESP_ReadContentFile(fd, buffer, roundedLength);
+    funcs->ESP_CloseContentFile(fd);
+
+    loadKamekBinary(funcs, buffer, length);
+
+    funcs->kamekFree(buffer, false, funcs);
+    funcs->OSReport("All done!\n");
+}
+
+#elif defined(WAD_ARCHIVE)
+
+void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum, const char *path)
+{
+    funcs->OSReport("{Kamek by Treeki}\nLoading Kamek binary '%d/%s' from '%d'...\n", contentNum, path);
+
+    void *heapBuffer = funcs->kamekAlloc(0x20000, false, funcs);
+    if (!heapBuffer)
+        kamekError(funcs, "FATAL ERROR: Out of memory for content archive heap");
+
+    void *heap = MEMCreateFrmHeapEx(heapBuffer, 0x20000, 0);
+    if (!heap)
+        kamekError(funcs, "FATAL ERROR: Failed to create content archive heap");
+
+    MEMAllocator allocator;
+    MEMInitAllocatorForFrmHeap(&allocator, heap, 32);
+
+    CNTHandleNAND handleNAND;
+    int contentErr = contentInitHandleNAND(contentNum, &handleNAND, &allocator);
+    if (contentErr) {
+        char err[512];
+        funcs->sprintf(err, "FATAL ERROR: Failed to init NAND handle for content %d: %d", contentNum, contentErr);
+        kamekError(funcs, err);
+    }
+
+    int entrynum = contentConvertPathToEntrynumNAND(&handleNAND, path);
+    if (entrynum < 0) {
+        char err[512];
+        funcs->sprintf(err, "FATAL ERROR: Failed to locate file in content %d: %s", contentNum, path);
+        kamekError(funcs, err);
+    }
+
+    CNTFileInfoNAND handle;
+    if (contentOpenNAND(&handleNAND, path, &handle) != 0)
+        kamekError(funcs, "FATAL ERROR: Failed to open file!");
+
+    funcs->OSReport("NAND file located: addr=%p, size=%d\n", handle.offset, handle.length);
+
+    u32 roundedLength = ALIGN_32(handle.length);
+    void *buffer = funcs->kamekAlloc(roundedLength, false, funcs);
+    if (!buffer)
+        kamekError(funcs, "FATAL ERROR: Out of file memory");
+
+    contentReadNAND(&handle, buffer, roundedLength, 0);
+    contentCloseNAND(&handle);
+    contentReleaseHandleNAND(&handleNAND);
+    MEMDestroyFrmHeap(heap);
+    funcs->kamekFree(heapBuffer, false, funcs);
+
+    loadKamekBinary(funcs, buffer, handle.length);
+
+    funcs->kamekFree(buffer, false, funcs);
+    funcs->OSReport("All done!\n");
+}
+
+#else
+
 void loadKamekBinaryFromDisc(const loaderFunctions *funcs, const char *path)
 {
     funcs->OSReport("{Kamek by Treeki}\nLoading Kamek binary '%s'...\n", path);
@@ -267,3 +356,5 @@ void loadKamekBinaryFromDisc(const loaderFunctions *funcs, const char *path)
     funcs->kamekFree(buffer, false, funcs);
     funcs->OSReport("All done!\n");
 }
+
+#endif
