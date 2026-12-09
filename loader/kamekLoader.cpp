@@ -24,6 +24,26 @@ struct DVDHandle
     u32 _unk38;
 };
 
+struct MEMAllocator {
+    const void* funcs;
+    MEMiHeapHead* heap;
+    u32 heapParam1;
+    u32 heapParam2;
+};
+
+struct CNTHandleNAND {
+    u32 arcHandle[7];
+    s32 fd;
+    MEMAllocator* memAlloc;
+};
+
+struct CNTFileInfoNAND {
+    CNTHandleNAND* handle;
+    u32 offset;
+    u32 length;
+    s32 position;
+};
+
 
 #define kAddr32 1
 #define kAddr16Lo 4
@@ -273,28 +293,28 @@ void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum)
 
 void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum, const char *path)
 {
-    funcs->OSReport("{Kamek by Treeki}\nLoading Kamek binary '%d/%s' from '%d'...\n", contentNum, path);
+    funcs->OSReport("{Kamek by Treeki}\nLoading Kamek binary '<%d>/%s'...\n", contentNum, path);
 
     void *heapBuffer = funcs->kamekAlloc(0x20000, false, funcs);
     if (!heapBuffer)
         kamekError(funcs, "FATAL ERROR: Out of memory for content archive heap");
 
-    void *heap = MEMCreateFrmHeapEx(heapBuffer, 0x20000, 0);
+    MEMiHeapHead *heap = funcs->MEMCreateFrmHeapEx(heapBuffer, 0x20000, 0);
     if (!heap)
         kamekError(funcs, "FATAL ERROR: Failed to create content archive heap");
 
     MEMAllocator allocator;
-    MEMInitAllocatorForFrmHeap(&allocator, heap, 32);
+    funcs->MEMInitAllocatorForFrmHeap(&allocator, heap, 32);
 
     CNTHandleNAND handleNAND;
-    int contentErr = contentInitHandleNAND(contentNum, &handleNAND, &allocator);
+    int contentErr = funcs->contentInitHandleNAND(contentNum, &handleNAND, &allocator);
     if (contentErr) {
         char err[512];
         funcs->sprintf(err, "FATAL ERROR: Failed to init NAND handle for content %d: %d", contentNum, contentErr);
         kamekError(funcs, err);
     }
 
-    int entrynum = contentConvertPathToEntrynumNAND(&handleNAND, path);
+    int entrynum = funcs->contentConvertPathToEntrynumNAND(&handleNAND, path);
     if (entrynum < 0) {
         char err[512];
         funcs->sprintf(err, "FATAL ERROR: Failed to locate file in content %d: %s", contentNum, path);
@@ -302,7 +322,7 @@ void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum, const
     }
 
     CNTFileInfoNAND handle;
-    if (contentOpenNAND(&handleNAND, path, &handle) != 0)
+    if (funcs->contentOpenNAND(&handleNAND, path, &handle) != 0)
         kamekError(funcs, "FATAL ERROR: Failed to open file!");
 
     funcs->OSReport("NAND file located: addr=%p, size=%d\n", handle.offset, handle.length);
@@ -312,10 +332,10 @@ void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum, const
     if (!buffer)
         kamekError(funcs, "FATAL ERROR: Out of file memory");
 
-    contentReadNAND(&handle, buffer, roundedLength, 0);
-    contentCloseNAND(&handle);
-    contentReleaseHandleNAND(&handleNAND);
-    MEMDestroyFrmHeap(heap);
+    funcs->contentReadNAND(&handle, buffer, roundedLength, 0);
+    funcs->contentCloseNAND(&handle);
+    funcs->contentReleaseHandleNAND(&handleNAND);
+    funcs->MEMDestroyFrmHeap(heap);
     funcs->kamekFree(heapBuffer, false, funcs);
 
     loadKamekBinary(funcs, buffer, handle.length);
