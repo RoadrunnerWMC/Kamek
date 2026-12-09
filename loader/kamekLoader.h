@@ -64,6 +64,7 @@ struct loaderFunctions {
 
 
 void kamekError(const loaderFunctions *funcs, const char *str);
+
 #ifdef WAD_CONTENT
 void loadKamekBinaryFromNAND(const loaderFunctions *funcs, int contentNum);
 #elif defined(WAD_ARCHIVE)
